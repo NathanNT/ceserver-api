@@ -3,17 +3,21 @@ from .client import CEServerClient
 from .data_classes import (
     ABI, Architecture, DebugEvent, MemoryRegion, ModuleInfo, ProcessInfo, ThreadContext,
 )
+from .debug import BreakpointType, ContinueMode, DebugSession
 from .errors import (
     CEConnectionError, CEServerError, CETimeoutError, NotConnectedError, OpenProcessError,
     OperationFailedError, ProcessNotFoundError, ProtocolError,
 )
+from .patterns import BytePattern
 from .port_help import MemoryType, PageProtection, RegionFlags
+from .scanner import AobScanResult, ScanStats, ValueScan
 
 __version__ = "0.2.0"
 
 __all__ = [
-    "ABI", "Architecture", "CEConnectionError",
-    "CEServerClient", "CEServerError", "CETimeoutError", "DebugEvent", "MemoryRegion", "MemoryType", "ModuleInfo", "NotConnectedError",
+    "ABI", "AobScanResult", "Architecture", "BreakpointType", "BytePattern", "CEConnectionError",
+    "CEServerClient", "CEServerError", "CETimeoutError", "ContinueMode", "DebugEvent",
+    "DebugSession", "MemoryRegion", "MemoryType", "ModuleInfo", "NotConnectedError",
     "OpenProcessError", "OperationFailedError", "PageProtection", "ProcessInfo",
-    "ProcessNotFoundError", "ProtocolError", "RegionFlags", "ThreadContext",
+    "ProcessNotFoundError", "ProtocolError", "RegionFlags", "ScanStats", "ThreadContext", "ValueScan",
 ]

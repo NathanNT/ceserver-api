@@ -7,6 +7,7 @@ import threading
 import zlib
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
+from typing import TYPE_CHECKING
 
 from .commands import CeserverCommand as CE_CMD
 from .data_classes import (
@@ -25,6 +26,10 @@ from .structs import (
     CeVirtualQueryExFullInput, CeVirtualQueryExOutput, CeWriteProcessMemoryInput,
     CeWriteProcessMemoryOutput,
 )
+
+if TYPE_CHECKING:
+    from .debug import DebugSession
+    from .scanner import AobScanResult, ValueScan
 
 #: CESERVERVERSION of the sources this client was written against.
 SUPPORTED_SERVER_VERSION = 6
@@ -793,6 +798,25 @@ class CEServerClient:
         if context is None:
             raise OperationFailedError(f"ceserver could not read the registers of thread {thread_id}")
         return parse_context(context)
+
+    def debug(self) -> DebugSession:
+        """Debug the open process: ``with client.debug() as session: ...``"""
+        from .debug import DebugSession
+        return DebugSession(self)
+
+    # Scan Section
+    def aob_scan(self, pattern: str | bytes, **options) -> AobScanResult:
+        """Search memory for a byte pattern such as ``"4B 00 ?? 04"``.
+
+        See :func:`ceserver_api.scanner.aob_scan` for the options.
+        """
+        from .scanner import aob_scan
+        return aob_scan(self, pattern, **options)
+
+    def value_scan(self, value_type: str, **options) -> ValueScan:
+        """Start a typed value search, see :class:`ceserver_api.scanner.ValueScan`."""
+        from .scanner import ValueScan
+        return ValueScan(self, value_type, **options)
 
     # Options Section
     def _recv_string16(self) -> str:

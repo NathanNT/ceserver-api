@@ -1,0 +1,81 @@
+import struct
+
+import pytest
+from fake_server import PAGE, FakeProcess, FakeRegion, FakeServer
+
+from ceserver_api import BreakpointType, CEServerClient, ContinueMode, OpenProcessError, OperationFailedError
+
+BASE = 0x30_0000
+
+
+@pytest.fixture
+def server():
+    with FakeServer([FakeProcess(regions=[FakeRegion(BASE, bytes(PAGE))], threads=(1234, 1235))]) as server:
+        yield server
+
+
+@pytest.fixture
+def client(server):
+    with CEServerClient(port=server.port) as client:
+        client.open_process(1234)
+        yield client
+
+
+def trap(server, address, thread_id=1235):
+    server.debug_events.append((5, thread_id, struct.pack("<Q", address)))
+
+
+def test_session(client, server):
+    with client.debug() as session:
+        assert session.max_shared_breakpoints == 4
+        assert session.wait_event(0) is None  # start-up events were consumed
+        session.set_breakpoint(BASE, BreakpointType.WRITE, 4, slot=1)
+        assert server.breakpoints == {1: (-1, BASE, 1, 4)}
+        trap(server, BASE)
+        event = session.wait_event(1)
+        assert (event.code, event.thread_id, event.address) == (5, 1235, BASE)
+        with pytest.raises(OperationFailedError, match="Continue"):
+            session.wait_event(0)
+        session.continue_event(event)
+        assert server.continued[-1] == (5, ContinueMode.IGNORE)
+        server.debug_events.append((11, 1234, bytes(8)))
+        session.continue_event(session.wait_event(1))
+        assert server.continued[-1] == (11, ContinueMode.DELIVER)
+        assert client.read_int32(BASE) == 0  # the first connection still works
+    assert server.debugger_detached.wait(2)
+    assert not server.debugger_closed_politely
+    assert server.breakpoints == {}
+    client.disconnect()
+    assert server.handles == {}
+
+
+def test_cleanup_after_an_error(client, server):
+    with pytest.raises(RuntimeError):
+        with client.debug() as session:
+            session.set_breakpoint(BASE)
+            assert session.suspend_thread(1234) == 1
+            assert session.suspend_thread(1234) == 2
+            trap(server, BASE)
+            session.wait_event(1)
+            raise RuntimeError
+    assert server.debugger_detached.wait(2)
+    assert server.debug_events == [] and server.breakpoints == {} and server.suspended == {1234: 0}
+
+
+def test_errors(client, server):
+    with client.debug() as session:
+        with pytest.raises(OperationFailedError):
+            session.set_breakpoint(BASE, slot=4)
+        for options in ({"size": 8}, {"size": 3}, {"slot": -1}):
+            with pytest.raises(ValueError):
+                session.set_breakpoint(BASE, BreakpointType.WRITE, **options)
+        with pytest.raises(ValueError):
+            session.set_breakpoint(BASE + 1, BreakpointType.WRITE, 4)
+        with pytest.raises(OperationFailedError):
+            session.resume_thread(1234)
+    session.close()
+    with pytest.raises(OperationFailedError):
+        session.wait_event()
+    server.processes.clear()
+    with pytest.raises(OpenProcessError):
+        client.debug().start()
