@@ -1,0 +1,51 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        include:
+          - os: windows-latest
+            python: "3.14"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      # The MCP tests skip themselves on 3.10, which the MCP SDK does not support
+      - run: python -m pip install ".[mcp,test]"
+      - run: python -m pytest
+
+  real-server:
+    # Builds ceserver from upstream and runs the client against it, on this
+    # machine only: the harness binds it to 127.0.0.1.
+    runs-on: ubuntu-latest
+    env:
+      CHEAT_ENGINE_COMMIT: ec45d5f47f92a239ba0bf51ec5d04a7509c3fd37
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install ".[mcp,test]"
+      - run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
+      - name: Build ceserver
+        run: bash tests/real/build_ceserver.sh "$RUNNER_TEMP/ceserver" "$CHEAT_ENGINE_COMMIT"
+      - run: python -m pytest tests/real
+        env:
+          CESERVER_DIR: ${{ runner.temp }}/ceserver/bin

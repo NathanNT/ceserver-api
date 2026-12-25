@@ -1,11 +1,13 @@
 [project]
 name = "ceserver-api"
-version = "0.1.2"
-description = "Python Client to comunicate with Cheat Engine's ceserver"
+version = "0.2.0"
+description = "Python client and MCP server for Cheat Engine's ceserver"
 readme = "README.md"
-license = { text = "BSD" }
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 authors = [{ name = "Felipe Gatica", email = "felipeparagati@gmail.com" }]
-requires-python = ">=3.8"
+maintainers = [{ name = "NathanNT" }]
+requires-python = ">=3.10"
 classifiers = [
   "Programming Language :: Python :: 3",
   "Operating System :: OS Independent",
@@ -14,14 +16,25 @@ dependencies = [
     "construct>=2.10"
 ]
 
+[project.optional-dependencies]
+# The MCP SDK 2.x needs Python 3.11
+mcp = ["mcp>=2.0,<3; python_version >= '3.11'"]
+test = ["pytest>=8"]
+
+[project.scripts]
+ceserver-mcp = "ceserver_api.mcp_server:main"
+
 [project.urls]
-Homepage = "https://github.com/juzt3/ceserver-api"
-Repository = "https://github.com/juzt3/ceserver-api"
-Issues = "https://github.com/juzt3/ceserver-api/issues"
+Homepage = "https://github.com/NathanNT/ceserver-api"
+Repository = "https://github.com/NathanNT/ceserver-api"
+Issues = "https://github.com/NathanNT/ceserver-api/issues"
 
 [build-system]
-requires = ["setuptools>=42","wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["ceserver_api"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
