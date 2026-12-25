@@ -38,6 +38,17 @@ def start(port, *extra):
     return process, SimpleNamespace(**json.loads(line))
 
 
+def tell(process, command):
+    """Send a command to the target, which answers with its score."""
+    process.stdin.write(command + b"\n")
+    process.stdin.flush()
+    while True:
+        line = process.stdout.readline().strip()
+        if line.lstrip(b"-").isdigit():  # ceserver's extension prints there too
+            return int(line)
+        assert line
+
+
 def stop(process):
     process.stdin.close()
     process.wait(15)
@@ -131,19 +142,13 @@ def test_aob_scan(client, target, method):
 
 def test_value_scan(client, target, running):
     process, _ = running
-
-    def tell(command):
-        process.stdin.write(command + b"\n")
-        process.stdin.flush()
-        return int(process.stdout.readline())
-
     client.write_int32(target.score, 31337)
     scan = client.value_scan("int32", writable=True)
     scan.first("eq", 31337)
     assert (target.score, 31337) in scan.results()
-    assert tell(b"-") == 31332
+    assert tell(process, b"-") == 31332
     scan.next("decreased")
-    assert tell(b"+") == 31337
+    assert tell(process, b"+") == 31337
     scan.next("eq", 31337)
     assert scan.results() == [(target.score, 31337)]
 
