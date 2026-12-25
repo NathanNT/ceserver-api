@@ -9,12 +9,18 @@ What upstream does, and what this module does about it:
   a polite close, its thread sleeps forever and the target stays traced.
 * Detaching waits for every thread to stop, which never ends if one is already
   stopped. Pending events and suspended threads are released first.
-* CMD_SUSPENDTHREAD and CMD_RESUMETHREAD only work under the debugger.
+* CMD_SUSPENDTHREAD and CMD_RESUMETHREAD only work under the debugger, and
+  waiting for an event makes the server forget which threads are suspended.
+* If a thread ends during the session, the server never finishes detaching: it
+  spins on that thread, and those after it in its list stay traced. Nothing can
+  be done from here but to say so.
 """
 from __future__ import annotations
 
+import functools
 import logging
 import struct
+import threading
 import time
 from enum import IntEnum
 from typing import TYPE_CHECKING
@@ -53,6 +59,41 @@ class ContinueMode(IntEnum):
     STEP = 2
 
 
+def _shielded(method):
+    """Let the exchange with the server end before Ctrl-C takes effect.
+
+    KeyboardInterrupt is raised in the main thread only. In the middle of an
+    exchange it would cost the connection, and with it the chance to remove
+    breakpoints, so the work is done in another thread.
+    """
+    @functools.wraps(method)
+    def wrapper(*args, **kwargs):
+        if threading.current_thread() is not threading.main_thread():
+            return method(*args, **kwargs)
+        outcome = {}
+
+        def work():
+            try:
+                outcome["result"] = method(*args, **kwargs)
+            except BaseException as exc:
+                outcome["error"] = exc
+
+        worker = threading.Thread(target=work, daemon=True)
+        worker.start()
+        interruption = None
+        while worker.is_alive():
+            try:
+                worker.join()
+            except KeyboardInterrupt as exc:
+                interruption = exc
+        if interruption is not None:
+            raise interruption
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome["result"]
+    return wrapper
+
+
 class DebugSession:
     """A debugger attached to the process opened by *client*.
 
@@ -69,6 +110,9 @@ class DebugSession:
         self._used_slots: dict[int, BreakpointType] = {}
         self._pending: DebugEvent | None = None
         self._suspended: dict[int, int] = {}
+        #: Threads that ended during the session. The server cannot detach
+        #: properly from the process any more: restart it afterwards.
+        self.ended_threads: list[int] = []
         #: Hardware breakpoints available, filled in when the session starts.
         self.max_breakpoints = 0
         self.max_watchpoints = 0
@@ -93,6 +137,7 @@ class DebugSession:
             connection._send_command(command, payload)
             return connection._recv_int32()
 
+    @_shielded
     def start(self):
         from .client import CEServerClient
         client = self._client
@@ -137,6 +182,7 @@ class DebugSession:
             self.continue_event(event)
         return traps
 
+    @_shielded
     def _poll(self, seconds: float) -> DebugEvent | None:
         connection = self._connection
         if not self.active:
@@ -164,6 +210,7 @@ class DebugSession:
         which must happen before waiting again. Plain stops, a by-product of
         setting breakpoints, are resumed silently.
         """
+        self._check_nothing_suspended()
         if self._pending is not None:
             raise OperationFailedError("Continue the previous event before waiting for another one")
         deadline = time.monotonic() + timeout
@@ -171,12 +218,17 @@ class DebugSession:
             # Short waits: the server cannot serve this connection meanwhile
             event = self._poll(min(0.25, max(0.0, deadline - time.monotonic())))
             if event is not None:
+                if event.code == DebugEvent.CREATE_THREAD:  # only sent for new threads at the start
+                    self.ended_threads.append(event.thread_id)
+                    self.log.warning("Thread %s ended while being debugged: ceserver will not detach "
+                                     "completely, restart it after this session", event.thread_id)
                 if event.code != SIGSTOP:
                     return event
                 self.continue_event(event)
             if time.monotonic() >= deadline:
                 return None
 
+    @_shielded
     def continue_event(self, event: DebugEvent, mode: ContinueMode | None = None):
         """Resume the thread stopped by *event*.
 
@@ -190,8 +242,13 @@ class DebugSession:
             "hProcess": self._connection._require_handle(), "tid": event.thread_id, "ignore": int(mode)}))
         self._pending = None
         if not result:
-            raise OperationFailedError(f"Could not resume thread {event.thread_id}")
+            raise OperationFailedError(f"Could not continue thread {event.thread_id} after an event")
 
+    def _check_nothing_suspended(self):
+        if self._suspended:
+            raise OperationFailedError("Resume the suspended threads first")
+
+    @_shielded
     def set_breakpoint(self, address: int, kind: BreakpointType = BreakpointType.EXECUTE,
                        size: int = 1, slot: int = 0, thread_id: int = ALL_THREADS):
         """Set hardware breakpoint number *slot* (0-3 on x86).
@@ -208,6 +265,7 @@ class DebugSession:
             size = 1
         if address % size:
             raise ValueError("The address must be a multiple of the size")
+        self._check_nothing_suspended()
         if slot in self._breakpoints:
             # The server only adds bits to the control register: clear it first
             self.remove_breakpoint(slot)
@@ -220,7 +278,9 @@ class DebugSession:
             self.remove_breakpoint(slot, check=False)
             raise OperationFailedError(f"ceserver could not set a breakpoint at {address:#x}")
 
+    @_shielded
     def remove_breakpoint(self, slot: int = 0, check: bool = True):
+        self._check_nothing_suspended()
         kind = self._breakpoints.pop(slot, None)
         if kind is None:
             return
@@ -234,8 +294,16 @@ class DebugSession:
         if check and not result:
             raise OperationFailedError(f"ceserver could not remove breakpoint {slot}")
 
+    @_shielded
     def suspend_thread(self, thread_id: int) -> int:
-        """Stop a thread; returns its suspend count."""
+        """Stop a thread; returns its suspend count.
+
+        Resume it before waiting for events or changing breakpoints. The thread
+        named by the current event is stopped already and cannot be suspended:
+        the server would queue its event twice, and get stuck on the second.
+        """
+        if self._pending is not None and self._pending.thread_id == thread_id:
+            raise OperationFailedError(f"Thread {thread_id} is already stopped by the current event")
         result = self._call(CE_CMD.CMD_SUSPENDTHREAD, CeSuspendThreadInput.build(
             {"hProcess": self._connection._require_handle(), "tid": thread_id}))
         if result < 1:
@@ -243,6 +311,7 @@ class DebugSession:
         self._suspended[thread_id] = result
         return result
 
+    @_shielded
     def resume_thread(self, thread_id: int) -> int:
         """Undo one :meth:`suspend_thread`; the thread runs again at 0."""
         result = self._call(CE_CMD.CMD_RESUMETHREAD, CeSuspendThreadInput.build(
@@ -255,11 +324,13 @@ class DebugSession:
             self._suspended.pop(thread_id, None)
         return result
 
+    @_shielded
     def get_thread_context(self, thread_id: int) -> ThreadContext:
         if not self.active:
             raise OperationFailedError("The debug session is not active")
         return self._connection.get_thread_context(thread_id)
 
+    @_shielded
     def close(self):
         """Remove breakpoints, resume everything and detach. Safe to call twice."""
         connection, client = self._connection, self._client
@@ -270,8 +341,12 @@ class DebugSession:
                 self._used_slots.update(self._breakpoints)
                 self._breakpoints.clear()
                 for thread_id, count in list(self._suspended.items()):
-                    for _ in range(count):
-                        self.resume_thread(thread_id)
+                    try:
+                        for _ in range(count):
+                            self.resume_thread(thread_id)
+                    except OperationFailedError as exc:
+                        self.log.warning("%s while detaching", exc)
+                self._suspended.clear()
                 # When several threads are stopped at once, the server clears the
                 # breakpoint of the current one only. A breakpoint left behind
                 # would kill the program after detaching, so repeat until quiet.
@@ -291,6 +366,10 @@ class DebugSession:
             handle = connection.handle
             connection._abort()  # see the module's notes: no CMD_CLOSECONNECTION here
             if handle and client.connected:
+                # The server detaches on its own, thread by thread, and says
+                # nothing when it is done. Until then, writes would be handed to
+                # the debugger thread that is leaving.
+                time.sleep(0.1)
                 try:
                     client.close_handle(handle)
                 except CEServerError:

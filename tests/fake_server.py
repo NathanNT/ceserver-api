@@ -93,6 +93,7 @@ class FakeServer:
         self.breakpoints: dict[int, tuple] = {}
         self.continued: list[tuple[int, int]] = []
         self.suspended: dict[int, int] = {}
+        self.contexts_asked: list[int] = []
         self.debugger_closed_politely = False
         self.debugger_detached = threading.Event()
         self._lock = threading.Lock()
@@ -166,7 +167,9 @@ class _Connection:
             return
         for start in range(0, len(data), server.fragment):
             self.sock.sendall(data[start:start + server.fragment])
-            time.sleep(0.0005)
+            pause = time.perf_counter() + 0.0003
+            while time.perf_counter() < pause:  # sleep() lasts 15 ms on Windows before 3.11
+                time.sleep(0)
 
     def send_string16(self, text: str):
         data = text.encode()
@@ -290,7 +293,8 @@ class _Connection:
 
     def cmd_19(self):  # GETTHREADCONTEXT
         process = self.server.process(self.peek_handle("I"))
-        if process is None or self.arguments[0] not in process.threads:
+        self.server.contexts_asked.append(self.arguments[0])  # upstream accepts any thread of the system
+        if process is None:
             self.send(struct.pack("<I", 0))
             return
         context = struct.pack("<II27Q", 8 + 27 * 8 + 512, 1, *range(27)) + bytes(512)
@@ -360,6 +364,7 @@ class _Connection:
     def cmd_13(self):  # WAITFORDEBUGEVENT
         _, timeout = self.unpack("Ii")
         assert timeout >= 0, "a negative timeout blocks the server"
+        self.server.suspended.clear()  # as upstream does, by mistake
         end = time.monotonic() + timeout / 1000
         while not self.server.debug_events and time.monotonic() < end:
             time.sleep(0.002)

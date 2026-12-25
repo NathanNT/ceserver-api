@@ -40,6 +40,9 @@ static void *worker(void *arg) {
   return 0;
 }
 
+static volatile int leave;
+static void *temporary(void *arg) { while (!leave) usleep(1000); return arg; }
+
 int main(void) {
   char line[64];
   prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
@@ -54,7 +57,7 @@ int main(void) {
   pattern[2] = 0x55;
   memcpy(area + big - 8, pattern, 8);
 
-  pthread_t t;
+  pthread_t t, extra;
   pthread_create(&t, 0, worker, (void *)0);
   pthread_create(&t, 0, worker, (void *)1);
   while (!workers_tid[0] || !workers_tid[1]) usleep(1000);
@@ -67,9 +70,10 @@ int main(void) {
          (unsigned long)area, (unsigned long)big, workers_tid[0], workers_tid[1],
          (unsigned long)known.utf8, (unsigned long)known.utf16);
   fflush(stdout);
-  /* Each input line: a new score, or "q" */
+  /* Input lines: "+" and "-" change the score, "t" starts a thread, "x" ends it */
   while (fgets(line, sizeof line, stdin)) {
-    if (line[0] == 'q') return 0;
+    if (line[0] == 't') { leave = 0; pthread_create(&extra, 0, temporary, 0); }
+    if (line[0] == 'x') { leave = 1; pthread_join(extra, 0); }
     if (line[0] == '+') score += 5; else if (line[0] == '-') score -= 5;
     printf("%d\n", score); fflush(stdout);
   }

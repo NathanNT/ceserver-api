@@ -23,6 +23,8 @@ if TYPE_CHECKING:
 PAGE = 4096  # block size used by AOBScan upstream, whatever the target's page size
 CHUNK = 1024 * 1024
 MAX_SERVER_PATTERN = 1024
+# Above this size, a region is searched by the client when there is a time limit
+SERVER_MAX_REGION = 256 * 1024 * 1024
 SERVER_MAX_HITS = 5_000_000  # MAX_HIT_COUNT in native-api.h
 # Protections sent to CMD_AOBSCAN: all of them but NOACCESS, which marks holes.
 ANY_PROTECTION = 0x7E
@@ -86,8 +88,8 @@ def _iter_memory(client: CEServerClient, regions: Sequence[MemoryRegion], start:
     Each block starts with the last *overlap* bytes of the previous one when both
     are contiguous, so that a match across the cut is seen once and only once.
 
-    A region is given up at the first block that cannot be read at all: huge
-    reserved ranges without access rights would otherwise take forever.
+    A region is given up at the first block that starts with an unreadable page:
+    huge reserved ranges without access rights would otherwise take forever.
     """
     tail, tail_end = b"", -1
     for region in regions:
@@ -133,7 +135,8 @@ def aob_scan(client: CEServerClient, pattern: str | bytes | BytePattern, *,
     :param alignment: keep addresses that are a multiple of this value.
     :param max_results: stop after this many matches.
     :param time_limit: stop after about this many seconds. A region being
-        searched by the server is finished first.
+        searched by the server is finished first, so regions above 256 MiB are
+        then searched by the client.
     :param server_timeout: longest wait for the server to search one region.
     :param compress: zlib level for downloads, 0 for none.
     """
@@ -166,8 +169,9 @@ def aob_scan(client: CEServerClient, pattern: str | bytes | BytePattern, *,
     stats = ScanStats()
     deadline = _Deadline(time_limit, stats)
     if use_server:
+        largest = None if time_limit is None else SERVER_MAX_REGION
         found, fallback_used = _aob_server(client, pattern, regions, start, limit, alignment,
-                                           max_results, server_timeout, stats, deadline)
+                                           max_results, server_timeout, largest, stats, deadline)
         used = "mixed" if fallback_used else "server"
     else:
         found = _aob_client(client, pattern, regions, start, limit, alignment, max_results,
@@ -195,29 +199,40 @@ def _aob_client(client, pattern, regions, start, end, alignment, max_results, co
 
 
 def _aob_server(client, pattern, regions, start, end, alignment, max_results, server_timeout,
-                stats, deadline) -> tuple[list[int], bool]:
+                largest, stats, deadline) -> tuple[list[int], bool]:
     length = len(pattern)
     found: list[int] = []
     fallback_used = False
+    # The server skips what it cannot read without saying so
+    readable = client.read_many([(max(region.base, start), 1) for region in regions])
     for index, region in enumerate(regions):
         if deadline.passed():
             break
         low, high = max(region.base, start), min(region.end, end)
+        if readable[index] is None:
+            stats.unreadable_bytes += high - low
+            continue
+        follower = regions[index + 1] if index + 1 < len(regions) else None
+        joined = follower is not None and follower.base == region.end
         # The scan starts on a page and always runs to the end of the region.
         first_page = low - low % PAGE
-        hits = _server_request(client, pattern, first_page, region.end, alignment, server_timeout)
+        if largest is not None and region.end - first_page > largest:
+            hits = None
+        else:
+            hits = _server_request(client, pattern, first_page, region.end, alignment, server_timeout)
         if hits is None or len(hits) >= SERVER_MAX_HITS:
-            # Region gone, or more hits than the server can report.
+            # Region gone or too large, or more hits than the server can report.
             fallback_used = True
             hits = _aob_client(client, pattern, [region], low, high, alignment, max_results, 0,
                                stats, deadline)
+            if joined:
+                hits += _across_pages(client, pattern, max(low, high - PAGE), high,
+                                      min(follower.end, end), alignment, deadline)
         else:
             stats.scanned_bytes += high - low
             # Beyond the end of a page the server compares unrelated bytes, so
             # matches there are looked for separately.
             hits = [a for a in hits if a % PAGE + length <= PAGE and low <= a and a + length <= high]
-            follower = regions[index + 1] if index + 1 < len(regions) else None
-            joined = follower is not None and follower.base == region.end
             hits += _across_pages(client, pattern, low, high,
                                   min(follower.end, end) if joined else high, alignment, deadline)
         found += hits
@@ -409,9 +424,7 @@ class ValueScan:
         regions = select_regions(self.client, **self._filters)
         end = 2 ** 64 if self._filters["end"] is None else self._filters["end"]
         addresses, values = array("Q"), array(self.type.code)
-        # Aligned values never cross a block, which starts on a page
-        overlap = size - 1 if self.alignment < size else 0
-        for base, block in _iter_memory(self.client, regions, self._filters["start"], end, overlap,
+        for base, block in _iter_memory(self.client, regions, self._filters["start"], end, size - 1,
                                         self.compress, stats, _Deadline(self.time_limit, stats)):
             for address, found in self._search_block(base, block, low, high):
                 if len(addresses) >= self.max_results:

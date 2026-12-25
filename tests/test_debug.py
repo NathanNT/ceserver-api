@@ -1,4 +1,6 @@
+import _thread
 import struct
+import threading
 
 import pytest
 from fake_server import PAGE, FakeProcess, FakeRegion, FakeServer
@@ -53,13 +55,48 @@ def test_cleanup_after_an_error(client, server):
     with pytest.raises(RuntimeError):
         with client.debug() as session:
             session.set_breakpoint(BASE)
-            assert session.suspend_thread(1234) == 1
-            assert session.suspend_thread(1234) == 2
             trap(server, BASE)
             session.wait_event(1)
+            with pytest.raises(OperationFailedError, match="already stopped"):
+                session.suspend_thread(1235)
+            assert session.suspend_thread(1234) == 1
+            assert session.suspend_thread(1234) == 2
             raise RuntimeError
     assert server.debugger_detached.wait(2)
-    assert server.debug_events == [] and server.breakpoints == {} and server.suspended == {1234: 0}
+    assert server.debug_events == [] and server.breakpoints == {}
+    assert not any(server.suspended.values())
+
+
+def test_ctrl_c_does_not_skip_the_cleanup(client, server):
+    with pytest.raises(KeyboardInterrupt):
+        with client.debug() as session:
+            session.set_breakpoint(BASE)
+            threading.Timer(0.3, _thread.interrupt_main).start()
+            session.wait_event(10)
+    assert server.debugger_detached.wait(2)
+    assert server.breakpoints == {} and client.read_int32(BASE) == 0
+
+
+def test_suspended_threads_come_first(client, server):
+    with client.debug() as session:
+        session.suspend_thread(1234)
+        for call in (session.wait_event, lambda: session.set_breakpoint(BASE), session.remove_breakpoint):
+            with pytest.raises(OperationFailedError, match="suspended"):
+                call()
+        assert session.resume_thread(1234) == 0
+        session.set_breakpoint(BASE)
+        session.suspend_thread(1234)
+        server.suspended.clear()  # even if the server lost count
+    assert server.breakpoints == {} and server.debugger_detached.wait(2)
+
+
+def test_thread_that_ends(client, server, caplog):
+    with client.debug() as session:
+        server.debug_events.append((-1, 1235, bytes(8)))
+        event = session.wait_event(1)
+        assert event.is_virtual and session.ended_threads == [1235]
+        session.continue_event(event)
+    assert "restart it" in caplog.text
 
 
 def test_errors(client, server):

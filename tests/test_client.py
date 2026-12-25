@@ -225,10 +225,11 @@ def test_alloc_protect_free(client, server):
     assert client.alloc(PAGE, use_extension=False)
 
 
-def test_thread_context(client):
+def test_thread_context(client, server):
     context = client.get_thread_context(1234)
     assert context.architecture == Architecture.X86_64
     assert context.registers["r15"] == 0 and context.registers["gs"] == 26
     assert context.instruction_pointer == 16
     with pytest.raises(OperationFailedError):
         client.get_thread_context(5)
+    assert server.contexts_asked == [1234]

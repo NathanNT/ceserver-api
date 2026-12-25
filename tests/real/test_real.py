@@ -224,14 +224,16 @@ def test_debugger(client, target):
     assert_running(client, target)
 
 
-def test_detaching_at_a_bad_moment(client, target):
+def test_detaching_at_a_bad_moment(client, target, caplog):
     """Leave with a hit pending, others queued and a thread suspended, many times."""
     for _ in range(10):
         with client.debug() as session:
             session.set_breakpoint(target.ticks, BreakpointType.ACCESS, 4)
-            assert session.wait_event(3)
-            session.suspend_thread(target.workers[1])
+            stopped = session.wait_event(3).thread_id
+            session.suspend_thread(next(w for w in target.workers if w != stopped))
+        assert client.write_int32(target.score, 5).written == 4  # not handed to the departing debugger
         assert_running(client, target)  # a breakpoint left behind would have killed it
+    assert "cleanup" not in caplog.text and "while detaching" not in caplog.text
 
 
 def test_32_bit_target():

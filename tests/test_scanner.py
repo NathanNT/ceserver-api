@@ -100,6 +100,21 @@ def test_aob_filters(scanned, method):
     assert scan(time_limit=0).stats.timed_out
 
 
+def test_unreadable_memory_is_reported(scanned):
+    client, *_ = scanned
+    for method in ("server", "client"):
+        assert client.aob_scan("4B 00 A7 04", method=method).stats.unreadable_bytes == 64 * PAGE
+
+
+def test_large_regions_and_time_limits(scanned, monkeypatch):
+    client, expected, server = scanned
+    monkeypatch.setattr("ceserver_api.scanner.SERVER_MAX_REGION", 2 * PAGE)
+    pattern = "4B 00 A7 04 C3 03 FE 1A"
+    result = client.aob_scan(pattern, time_limit=60)
+    assert result == expected and result.method == "mixed" and server.commands.count(200) == 2
+    assert client.aob_scan(pattern).method == "server"
+
+
 def test_aob_method_choice(scanned):
     client, expected, _ = scanned
     result = client.aob_scan("4B 00 A? 04 C3 03 FE 1A")
@@ -202,6 +217,22 @@ def test_zero_matches_negative_zero():
             CEServerClient(port=server.port) as client:
         client.open_process(1234)
         assert client.value_scan("double").first("eq", 0) == 2
+
+
+def test_unaligned_start_loses_nothing(monkeypatch):
+    monkeypatch.setattr("ceserver_api.scanner.CHUNK", 2 * PAGE)
+    memory = bytearray(6 * PAGE)
+    places = [0x100, 2 * PAGE, 4 * PAGE - 4, 4 * PAGE]
+    for place in places:
+        struct.pack_into("<i", memory, place, 77)
+    with FakeServer([FakeProcess(regions=[FakeRegion(BASE, memory)])]) as server, \
+            CEServerClient(port=server.port) as client:
+        client.open_process(1234)
+        for start in range(5):
+            for alignment in (None, 1):
+                scan = client.value_scan("int32", start=BASE + start, alignment=alignment)
+                scan.first("eq", 77)
+                assert [a - BASE for a, _ in scan.results()] == places
 
 
 def test_value_scan_errors(values):

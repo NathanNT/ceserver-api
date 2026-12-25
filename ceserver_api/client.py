@@ -44,6 +44,8 @@ PIPELINE_DEPTH = 256
 MAX_NAME_LENGTH = 1024 * 1024
 MAX_REGIONS = 10_000_000
 MAX_THREADS = 10_000_000
+MAX_PROCESSES = 1_000_000
+MAX_MODULES = 1_000_000
 
 _REGION_ENTRY = struct.Struct("<QQII")  # RegionInfo, see structs.py
 _INT32 = struct.Struct("<i")
@@ -272,6 +274,9 @@ class CEServerClient:
                     break
                 path, name = split_process_name(raw_name)
                 processes.append(ProcessInfo(entry.pid, name, raw_name, path))
+                if len(processes) > MAX_PROCESSES:
+                    self._abort()
+                    raise ProtocolError("The process list does not end")
                 command = CE_CMD.CMD_PROCESS32NEXT
             self.close_handle(snapshot_handle)
         return processes
@@ -296,6 +301,8 @@ class CEServerClient:
         with self._transaction():
             self._create_snapshot(TH32CS.SNAPMODULE, pid)
             while True:
+                if len(modules) > MAX_MODULES:
+                    raise ProtocolError("The module list does not end")
                 entry = CeModuleEntry.parse(self._recv_exact(CeModuleEntry.sizeof()))
                 if not entry.result:
                     break
@@ -783,7 +790,10 @@ class CEServerClient:
 
     # Thread and Debug Section
     def get_thread_context(self, thread_id: int) -> ThreadContext:
-        """Registers of a thread. The thread is stopped for a moment if it is running."""
+        """Registers of a thread of the process, stopped for a moment if it is running."""
+        # The server would attach to any thread of the system without checking
+        if thread_id not in self.enumerate_threads():
+            raise OperationFailedError(f"Process {self.pid} has no thread {thread_id}")
         payload = CeGetThreadContextInput.build(
             {"hProcess": self._require_handle(), "tid": thread_id})
         with self._transaction():
