@@ -69,6 +69,8 @@ Les adresses s'écrivent `0x7f0012340000` ou `libgame.so+0x1234`. Les entiers de
 | `--max-matches` (100000), `--scan-seconds` (60) | limites d'une recherche |
 | `--timeout` (10) | secondes d'attente d'une réponse de `ceserver` |
 
+La limite d'une recherche est vérifiée entre deux régions : elle peut donc durer un peu plus longtemps.
+
 Quand une recherche s'arrête avant la fin, le résultat le dit : `complete` est faux, avec `too_many_matches` ou `out_of_time`.
 
 ## Exemple
@@ -82,7 +84,13 @@ claude mcp add mon-jeu -- ceserver-mcp --allow-process /home/moi/jeu/build/jeu -
 ## Choix faits
 
 - Dans `--allow-process`, un chemin complet est plus sûr qu'un nom : un programme choisit le nom qu'il affiche. Sur Android, toutes les applications ont le même chemin (`app_process64`) : utilisez-y le nom du paquet.
-- Avant chaque modification, le serveur vérifie que le pid appartient toujours au processus qui a été ouvert.
+- Avant chaque modification, et toutes les 5 secondes pour les lectures, le serveur vérifie que le pid appartient toujours au processus qui a été ouvert.
+- Une connexion perdue est rétablie toute seule, et le processus rouvert si c'est bien le même. Une lecture est alors retentée une fois ; une modification ne l'est jamais.
+- `trace_breakpoint` ne convient pas aux programmes dont des threads se terminent souvent : `ceserver` ne peut pas s'en détacher proprement, et doit être relancé. Le résultat le signale.
 - Les modifications sont inscrites sur stderr, et dans `--audit-log`, avant d'avoir lieu. Si le fichier ne peut pas être écrit, la modification est refusée. Le journal contient les octets écrits et ceux qu'ils remplacent : traitez-le comme privé.
 - Le débogage est proposé sous la forme d'un seul outil qui va jusqu'au bout : un point d'arrêt en attente du prochain message de l'assistant figerait le programme.
 - Les réglages du serveur et la suspension de threads ne sont accessibles que depuis Python.
+
+## Une alternative
+
+[Canvas-CEServer-MCP](https://github.com/HinnliDev/Canvas-CEServer-MCP), de Hinnli (licence MIT), est un autre serveur MCP, en lecture seule, pour le `ceserver` fourni avec le chargeur de mods Canvas sur Android. Il tient en un fichier, fonctionne par HTTP, et trouve l'appareil par diffusion sur le réseau local. Ce projet ne contient rien de son code ; la comparaison des deux a mené ici à la reconnexion automatique et aux limites sur les listes de processus et de modules.

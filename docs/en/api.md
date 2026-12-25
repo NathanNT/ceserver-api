@@ -95,7 +95,7 @@ found = client.aob_scan("4B 00 ?? 04", start=0, end=None, writable=None, executa
 - `"client"` downloads the memory and searches locally.
 - `"auto"` uses the server, unless the pattern has half-byte wildcards, is longer than 1024 bytes, or the server is older than 7.6.
 
-Both methods find the same addresses. With the server, `time_limit` is only checked between regions.
+Both methods find the same addresses in readable regions. With the server, `time_limit` is only checked between regions; when it is set, regions above 256 MiB are searched by the client.
 
 ## Searching for values
 
@@ -137,8 +137,9 @@ with client.debug() as debugger:
 - Types: `EXECUTE`, `WRITE`, `READ`, `ACCESS`. x86 has no read-only breakpoint, so `READ` acts as `ACCESS`. Sizes: 1, 2 or 4. Slots: 0 to 3 on x86.
 - `event.code` is a Linux signal number: 5 for a breakpoint. `event.is_virtual` marks threads created or gone.
 - The thread stays stopped until `continue_event`, which must come before the next `wait_event`. Signals other than breakpoints are delivered to the program; pass a `ContinueMode` to choose, or to step.
-- `suspend_thread(id)` and `resume_thread(id)` only work during a session.
-- Leaving the `with` block removes the breakpoints, resumes the threads and detaches. If Python is killed before that, the target can stay stopped.
+- `suspend_thread(id)` and `resume_thread(id)` only work during a session. Resume the threads before waiting for events or changing breakpoints. The thread of the current event is already stopped, and cannot be suspended.
+- Leaving the `with` block, even with Ctrl-C, removes the breakpoints, resumes the threads and detaches. If Python is killed before that, the target can stay stopped.
+- If a thread of the program ends during the session, `ceserver` never detaches completely and keeps a processor busy: restart it. Such threads are listed in `ended_threads`, with a warning in the log.
 - Threads created after the start are not watched. Use a session from one thread at a time.
 
 `client.get_thread_context(id)` also works without a session, and stops the thread for a moment.

@@ -69,6 +69,8 @@ Addresses are written `0x7f0012340000` or `libgame.so+0x1234`. 64-bit integers a
 | `--max-matches` (100000), `--scan-seconds` (60) | limits of a scan |
 | `--timeout` (10) | seconds to wait for `ceserver` |
 
+The limit of a scan is checked between regions, so a scan can last a little longer.
+
 When a scan stops early, the result says so: `complete` is false, with `too_many_matches` or `out_of_time`.
 
 ## Example
@@ -82,7 +84,13 @@ claude mcp add my-game -- ceserver-mcp --allow-process /home/me/game/build/game 
 ## Choices made
 
 - A full path is safer than a name in `--allow-process`: a program chooses the name it shows. On Android every app has the same path (`app_process64`), so use the package name there.
-- Before each change, the server checks that the pid still belongs to the process that was opened.
+- Before each change, and every 5 seconds for reads, the server checks that the pid still belongs to the process that was opened.
+- A lost connection is restored without help, and the process opened again if it is the same one. A read is then tried once more; a change never is.
+- `trace_breakpoint` is not meant for programs whose threads end often: `ceserver` cannot detach cleanly from them, and must be restarted. The result says so.
 - Changes are logged to stderr, and to `--audit-log`, before they happen. If the file cannot be written, the change is refused. The log holds the bytes written and those they replace: treat it as private.
 - Debugging is offered as one self-contained tool: a breakpoint left waiting for the assistant's next message would freeze the program.
 - Server settings, and suspending threads, are only available from Python.
+
+## An alternative
+
+[Canvas-CEServer-MCP](https://github.com/HinnliDev/Canvas-CEServer-MCP), by Hinnli (MIT licence), is a separate read-only MCP server for the `ceserver` shipped with the Canvas mod loader on Android. It is a single file, runs over HTTP, and finds the device on the local network by broadcast. This project contains none of its code; comparing the two led to the automatic reconnection and to the limits on process and module lists here.

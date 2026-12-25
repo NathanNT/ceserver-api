@@ -22,11 +22,14 @@ Régions, threads, architecture, `aob_scan`, `value_scan`, `read_many`, `resolve
 
 - Python 3.10 est requis. La 0.1.2 annonçait 3.8, mais échouait déjà à l'import avant 3.10.
 - `open_process()` lève `OpenProcessError` quand le serveur refuse. Avant, toutes les lectures renvoyaient ensuite `None`. Lire sans processus ouvert la lève aussi.
+- Une connexion impossible lève `CEConnectionError` ou `CETimeoutError`. Ce sont toujours une `ConnectionError` et une `TimeoutError`, mais plus une `ConnectionRefusedError`.
 - Après un délai dépassé ou une déconnexion, la connexion est fermée, et doit être rouverte.
 - Le délai par défaut est de 10 secondes au lieu de 2.
 - `write_str(..., unicode=True)` n'écrit plus de marque d'ordre des octets, que les programmes n'attendent pas.
 - Les lectures typées renvoient `None` quand une partie seulement de la valeur est lisible, au lieu de lever `struct.error`.
 - `ProcessInfo.name` est le titre entier quand un programme s'en donne un avec des espaces (`nginx: master process ...`), au lieu de son dernier mot.
+- Pour un programme Wine, c'est `game.exe` au lieu du chemin Windows entier.
+- `read_ptr()` et `read_pointer_chain()` mettent à zéro l'octet de poids fort des pointeurs sur ARM64.
 - `compress` doit être compris entre 0 et 9.
 - Ouvrir un processus libère le handle précédent.
 - Les bases et tailles des modules sont non signées.

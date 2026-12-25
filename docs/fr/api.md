@@ -95,7 +95,7 @@ trouvees = client.aob_scan("4B 00 ?? 04", start=0, end=None, writable=None, exec
 - `"client"` télécharge la mémoire et cherche localement.
 - `"auto"` utilise le serveur, sauf si le motif contient des demi-octets ou dépasse 1024 octets, ou si le serveur est antérieur à la 7.6.
 
-Les deux méthodes trouvent les mêmes adresses. Avec le serveur, `time_limit` n'est vérifié qu'entre deux régions.
+Les deux méthodes trouvent les mêmes adresses dans les régions lisibles. Avec le serveur, `time_limit` n'est vérifié qu'entre deux régions ; quand il est fixé, les régions de plus de 256 Mio sont parcourues par le client.
 
 ## Rechercher des valeurs
 
@@ -137,8 +137,9 @@ with client.debug() as debogueur:
 - Types : `EXECUTE`, `WRITE`, `READ`, `ACCESS`. x86 n'a pas de point d'arrêt en lecture seule : `READ` y agit comme `ACCESS`. Tailles : 1, 2 ou 4. Emplacements : 0 à 3 sur x86.
 - `evenement.code` est un numéro de signal Linux : 5 pour un point d'arrêt. `evenement.is_virtual` signale un thread créé ou disparu.
 - Le thread reste arrêté jusqu'à `continue_event`, à appeler avant le `wait_event` suivant. Les autres signaux que ceux des points d'arrêt sont transmis au programme ; passez un `ContinueMode` pour choisir, ou pour avancer d'une instruction.
-- `suspend_thread(id)` et `resume_thread(id)` ne marchent que pendant une session.
-- La sortie du bloc `with` retire les points d'arrêt, relance les threads et détache le débogueur. Si Python est tué avant, la cible peut rester arrêtée.
+- `suspend_thread(id)` et `resume_thread(id)` ne marchent que pendant une session. Relancez les threads avant d'attendre un événement ou de changer un point d'arrêt. Le thread de l'événement en cours est déjà arrêté, et ne peut pas être suspendu.
+- La sortie du bloc `with`, même par Ctrl-C, retire les points d'arrêt, relance les threads et détache le débogueur. Si Python est tué avant, la cible peut rester arrêtée.
+- Si un thread du programme se termine pendant la session, `ceserver` ne se détache jamais complètement et occupe un processeur : relancez-le. Ces threads figurent dans `ended_threads`, avec un avertissement dans le journal.
 - Les threads créés après le début ne sont pas surveillés. Utilisez une session depuis un seul thread à la fois.
 
 `client.get_thread_context(id)` marche aussi sans session, et arrête le thread un instant.
