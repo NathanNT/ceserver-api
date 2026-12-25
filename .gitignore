@@ -1,6 +1,8 @@
 /.idea
-/__pycache__
-testing.py
+__pycache__/
+.pytest_cache/
+/testing.py
 /dist
-/ceserver_api.egg-info
-/ceserver_api/__pycache__
+/build
+*.egg-info/
+.venv/

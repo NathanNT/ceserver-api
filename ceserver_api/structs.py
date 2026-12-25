@@ -1,3 +1,9 @@
+"""Message layouts of the ceserver protocol.
+
+Every structure upstream is declared under ``#pragma pack(1)``. Checked against
+cheat-engine/cheat-engine at commit ec45d5f47f92a239ba0bf51ec5d04a7509c3fd37
+(``Cheat Engine/ceserver/ceserver.h``, ``ceserver.c`` and ``api.h``).
+"""
 from construct import Struct, Int32sl, Int8ul, Int32ul, Int64sl, Int64ul, Float32l
 
 # CeVersion
@@ -24,9 +30,9 @@ CeProcessEntry = Struct(
 # CeModuleEntry
 CeModuleEntry = Struct(
     "result" / Int32sl,
-    "modulebase" / Int64sl,
+    "modulebase" / Int64ul,  # int64_t upstream; an address, so read as unsigned
     "modulepart" / Int32sl,
-    "modulesize" / Int32sl,
+    "modulesize" / Int32ul,
     "modulefileoffset" / Int32ul,
     "modulenamesize" / Int32sl,
 )
@@ -52,12 +58,14 @@ CeVirtualQueryExFullInput = Struct(
     "flags" / Int8ul,
 )
 
-# CeVirtualQueryExFullOutput
+# Entries sent by CMD_VIRTUALQUERYEXFULL.
+# ceserver.h declares a CeVirtualQueryExFullOutput with the fields in another
+# order, but ceserver.c never uses it: it sends the RegionInfo of api.h as is.
 CeVirtualQueryExFullOutput = Struct(
-    "protection" / Int32ul,
-    "type" / Int32ul,
     "baseaddress" / Int64ul,
     "size" / Int64ul,
+    "protection" / Int32ul,
+    "type" / Int32ul,
 )
 
 # CeReadProcessMemoryInput
@@ -76,7 +84,7 @@ CeReadProcessMemoryOutput = Struct(
 # CeWriteProcessMemoryInput
 CeWriteProcessMemoryInput = Struct(
     "handle" / Int32sl,
-    "address" / Int64sl,
+    "address" / Int64ul,  # int64_t upstream; same bytes, but accepts addresses >= 2**63
     "size" / Int32sl,
 )
 
@@ -111,6 +119,33 @@ CeRemoveBreakpointInput = Struct(
 # CeRemoveBreapointOutput
 CeRemoveBreakpointOutput = Struct(
     "result" / Int32sl,
+)
+
+# CMD_WAITFORDEBUGEVENT (anonymous struct in ceserver.c)
+CeWaitForDebugEventInput = Struct(
+    "hProcess" / Int32ul,
+    "timeout" / Int32sl,  # milliseconds
+)
+
+# DebugEvent (api.h). The last 8 bytes are a union: an address for SIGTRAP, or
+# three uint8 breakpoint counts for the "create process" event.
+CeDebugEvent = Struct(
+    "debugevent" / Int32sl,
+    "threadid" / Int64sl,
+    "address" / Int64ul,
+)
+
+# CMD_CONTINUEFROMDEBUGEVENT (anonymous struct in ceserver.c)
+CeContinueFromDebugEventInput = Struct(
+    "hProcess" / Int32ul,
+    "tid" / Int32sl,
+    "ignore" / Int32sl,  # 0 = deliver the signal, 1 = drop it, 2 = single step
+)
+
+# CMD_GETTHREADCONTEXT (anonymous struct in ceserver.c)
+CeGetThreadContextInput = Struct(
+    "hProcess" / Int32ul,
+    "tid" / Int32ul,
 )
 
 # CeSuspendThreadInput
@@ -209,6 +244,12 @@ CeChangeMemoryProtection = Struct(
     "address" / Int64ul,
     "size" / Int32ul,
     "windowsprotection" / Int32ul,
+)
+
+# CMD_CHANGEMEMORYPROTECTION reply
+CeChangeMemoryProtectionOutput = Struct(
+    "result" / Int32ul,
+    "oldprotection" / Int32ul,
 )
 
 # CeReadPipe
