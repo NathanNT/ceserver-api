@@ -1,5 +1,6 @@
 """The MCP server, driven by the official SDK's client."""
 import json
+import socket
 import struct
 import sys
 
@@ -151,6 +152,7 @@ def test_text_from_the_target_is_labelled_and_escaped():
         name = result["processes"][0]["name"]
         assert not {"\n", "\x1b", "\u202e"} & set(name) and "\\x1b" in name and "\\u202e" in name
     run(scenario)
+    assert clean("a\ufe0fb\U000e0101\u3164") == "a\\ufe0fb\\U000e0101\\u3164"
     assert clean("a" * 600) == "a" * 512 + "..."
 
 
@@ -182,6 +184,62 @@ def test_scans():
         with pytest.raises(RuntimeError, match="Unknown scan"):
             await call("get_scan_results", scan_id=zeros["scan_id"])
     run(scenario, max_matches=500)
+
+
+def test_reads_stop_when_the_pid_changes_hands(monkeypatch):
+    monkeypatch.setattr("ceserver_api.mcp_server.IDENTITY_CHECK_INTERVAL", 0.0)
+
+    async def scenario(call, server, client):
+        await call("connect")
+        await call("open_process", name="game")
+        await call("read_memory", address=BASE, type="int32")
+        reads = server.commands.count(9)
+        server.processes[1234].name = b"/bin/bank bank"
+        with pytest.raises(RuntimeError, match="no longer the one"):
+            await call("read_memory", address=BASE, type="int32")
+        assert server.commands.count(9) == reads
+    run(scenario, processes=["game"])
+
+
+def test_registers_of_other_processes_are_out_of_reach():
+    async def scenario(call, server, client):
+        await call("connect")
+        await call("open_process", name="game")
+        with pytest.raises(RuntimeError, match="has no thread 2001"):
+            await call("read_registers", thread_id=2001)
+        assert server.contexts_asked == []
+    run(scenario, processes=["game"], allow_debug=True)
+
+
+def drop_connections(server):
+    for sock in server._sockets:
+        if sock.fileno() != -1:
+            sock.shutdown(socket.SHUT_RDWR)
+
+
+def test_lost_connections_are_restored():
+    async def scenario(call, server, client):
+        await call("connect")
+        await call("open_process", pid=1234)
+        scan = await call("scan_value", type="int32", operator="eq", value=1337)
+        drop_connections(server)
+        assert (await call("read_memory", address="libgame.so+0x1100", type="int32"))["values"] == [1337]
+        drop_connections(server)
+        assert (await call("refine_scan", scan_id=scan["scan_id"], operator="unchanged"))["total"] == 2
+        writes = server.commands.count(10)
+        drop_connections(server)
+        with pytest.raises(RuntimeError, match="lost|closed"):  # a change is never retried
+            await call("write_memory", address="libgame.so+0x1100", type="int32", value=1)
+        assert server.commands.count(10) == writes
+        await call("write_memory", address="libgame.so+0x1100", type="int32", value=1)
+
+        drop_connections(server)
+        server.processes[1234].name = b"/bin/bank bank"
+        with pytest.raises(RuntimeError, match="no longer the one"):
+            await call("read_memory", address=BASE, type="int32")
+        with pytest.raises(RuntimeError, match="open_process first"):
+            await call("read_memory", address=BASE, type="int32")
+    run(scenario, processes=["game"], allow_write=True)
 
 
 def test_allowlist():
