@@ -1,0 +1,34 @@
+# Changes since 0.1.2
+
+[Français](../fr/changes.md)
+
+## Fixed
+
+- Replies split by the network were truncated, and the following ones shifted.
+- Compressed reads returned the compressed header instead of the data.
+- `get_options()` sent three extra bytes, which the server took for three commands: later replies were shifted.
+- `get_option_value()` and `set_option_value()` had no effect before `get_options()`.
+- `enumerate_processes()` failed on a blank name.
+- UTF-16 text stopped at the first zero byte, so after one Latin letter.
+- `read_ptr()` read 8 bytes in 32-bit programs.
+- The layout of `CeVirtualQueryExFullOutput` was wrong.
+- Importing the package and creating a client changed the application's logging.
+
+## Added
+
+Regions, threads, architecture, `aob_scan`, `value_scan`, `read_many`, `resolve_pointer`, allocation, protection, debugging, registers, an exception hierarchy, use from several threads, and the MCP server.
+
+## What can break existing code
+
+- Python 3.10 is required. Version 0.1.2 announced 3.8, but already failed to import before 3.10.
+- `open_process()` raises `OpenProcessError` when the server refuses. Before, every read then returned `None`. Reading without an open process raises it too.
+- After a timeout or a disconnection, the connection is closed, and must be opened again.
+- The default timeout is 10 seconds instead of 2.
+- `write_str(..., unicode=True)` no longer writes a byte order mark, which programs do not expect.
+- Typed reads return `None` when only part of the value is readable, instead of raising `struct.error`.
+- `ProcessInfo.name` is the whole title when a program sets one with spaces (`nginx: master process ...`), instead of its last word.
+- `compress` must be between 0 and 9.
+- Opening a process releases the previous handle.
+- Module bases and sizes are unsigned.
+
+Existing method names and parameters have not changed. Everything that was raised as `Exception` can still be caught that way.

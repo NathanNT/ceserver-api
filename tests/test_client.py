@@ -2,7 +2,7 @@ import math
 import struct
 
 import pytest
-from fake_server import MAPPED, PAGE, PRIVATE, READONLY, READWRITE, FakeProcess, FakeRegion, FakeServer
+from fake_server import MAPPED, PAGE, PRIVATE, READONLY, FakeProcess, FakeRegion, FakeServer
 
 from ceserver_api import (
     ABI, Architecture, CEServerClient, MemoryRegion, MemoryType, OperationFailedError, PageProtection,

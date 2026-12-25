@@ -10,15 +10,21 @@ here=$(cd "$(dirname "$0")" && pwd)
 ceserver_dir=$1
 port=$2
 if [ "$(id -u)" = 0 ]; then
+  # Work on copies: root's home, for one, is closed to other users
+  copy=$(mktemp -d /tmp/ceserver-harness.XXXXXX)
+  cp "$ceserver_dir/ceserver" "$ceserver_dir"/libceserver-extension_*.so \
+    "$here"/harness.sh "$here"/*.c "$copy/"
+  chown -R 4242:4242 "$copy"
   # Only drops rights: an unused uid, no capability, no way to get any back
   exec setpriv --reuid=4242 --regid=4242 --clear-groups --inh-caps=-all --bounding-set=-all \
-    --no-new-privs env -i HOME=/tmp PATH=/usr/bin:/bin LANG=C.UTF-8 bash "$here/$(basename "$0")" "$@"
+    --no-new-privs env -i HOME=/tmp PATH=/usr/bin:/bin LANG=C.UTF-8 CESERVER_COPY="$copy" \
+    bash "$copy/harness.sh" "$copy" "${@:2}"
 fi
 work=$(mktemp -d /tmp/ceserver-harness.XXXXXX)
 server=
 cleanup() {
   [ -n "$server" ] && kill "$server" 2>/dev/null || true
-  rm -rf "$work"
+  rm -rf "$work" ${CESERVER_COPY:+"$CESERVER_COPY"}
 }
 trap cleanup EXIT
 if [ "${3:-}" = 32 ]; then

@@ -146,11 +146,11 @@ def aob_scan(client: CEServerClient, pattern: str | bytes | BytePattern, *,
     if method not in ("auto", "server", "client"):
         raise ValueError(f"Unknown scan method: {method!r}")
 
-    # Servers before protocol version 6 may not know CMD_AOBSCAN, and would then
-    # take the bytes of the request for commands.
+    # A server that does not know CMD_AOBSCAN takes the bytes of the request for
+    # commands. It was only checked for protocol version 6.
     obstacle = None
     if (client.server_version or 0) < 6:
-        obstacle = "this ceserver is too old"
+        obstacle = "it was only checked for protocol version 6 and later"
     elif pattern.has_nibbles:
         obstacle = "half-byte wildcards are not supported by ceserver"
     elif len(pattern) > MAX_SERVER_PATTERN:

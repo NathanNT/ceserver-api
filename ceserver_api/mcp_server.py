@@ -662,6 +662,8 @@ def parse_arguments(arguments: Sequence[str] | None = None) -> Config:
     options = parser.parse_args(arguments)
     if min(options.max_items, options.max_read, options.max_matches) < 1 or min(options.scan_seconds, options.timeout) <= 0:
         parser.error("limits must be positive")
+    if options.max_read < 16:
+        parser.error("--max-read must be at least 16")
     config = Config(
         hosts=options.host or [("127.0.0.1", DEFAULT_PORT)], processes=options.allow_process,
         allow_write=options.allow_write, allow_alloc=options.allow_alloc, allow_protect=options.allow_protect,
