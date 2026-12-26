@@ -18,9 +18,9 @@ git fetch -q --depth 1 --filter=blob:none origin "$commit"
 git -c advice.detachedHead=false checkout -q FETCH_HEAD
 [ -z "$patch" ] || git apply "$patch"
 cd "Cheat Engine/ceserver"
-# GCC 14 and later refuse a pointer assignment in upstream's code, and GCC 15
+# GCC 14 made errors of three old habits found in upstream's code, and GCC 15
 # reads it as C23: keep the rules it was written for.
-compiler="gcc -std=gnu17 -Wno-incompatible-pointer-types"
+compiler="gcc -std=gnu17 -Wno-incompatible-pointer-types -Wno-implicit-function-declaration -Wno-int-conversion"
 make -s -C gcc COMPILER="$compiler" > "$directory/build.log" 2>&1 || { tail -n 40 "$directory/build.log"; exit 1; }
 make -s -C extension/gcc COMPILER="$compiler" >> "$directory/build.log" 2>&1 || { tail -n 40 "$directory/build.log"; exit 1; }
 mkdir "$directory/bin"
