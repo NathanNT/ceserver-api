@@ -18,8 +18,11 @@ git fetch -q --depth 1 --filter=blob:none origin "$commit"
 git -c advice.detachedHead=false checkout -q FETCH_HEAD
 [ -z "$patch" ] || git apply "$patch"
 cd "Cheat Engine/ceserver"
-make -s -C gcc > "$directory/build.log" 2>&1 || { tail -n 40 "$directory/build.log"; exit 1; }
-make -s -C extension/gcc >> "$directory/build.log" 2>&1 || { tail -n 40 "$directory/build.log"; exit 1; }
+# GCC 14 and later refuse a pointer assignment in upstream's code, and GCC 15
+# reads it as C23: keep the rules it was written for.
+compiler="gcc -std=gnu17 -Wno-incompatible-pointer-types"
+make -s -C gcc COMPILER="$compiler" > "$directory/build.log" 2>&1 || { tail -n 40 "$directory/build.log"; exit 1; }
+make -s -C extension/gcc COMPILER="$compiler" >> "$directory/build.log" 2>&1 || { tail -n 40 "$directory/build.log"; exit 1; }
 mkdir "$directory/bin"
 cp gcc/ceserver "$directory/bin/"
 # ceserver looks for its extension next to itself, under this name
