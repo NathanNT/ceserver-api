@@ -35,12 +35,13 @@ A request is one command byte, then a structure without padding, little endian. 
 | options cannot be found by name until they have been listed once | lists them first |
 | `CMD_STOPDEBUG` exists but does nothing; closing a debugger's connection politely leaves the target traced for good | drops the connection instead |
 | detaching never ends if a thread is already stopped | resumes everything first |
-| detaching never ends either if a thread ended during the session (seen on a real server) | can only warn: restart `ceserver` |
+| detaching never ends either if a thread ended during the session (seen on a real server) | can only warn: restart `ceserver`, or use the [corrected version](../../patches/README.md) |
 | waiting for an event makes the server forget suspended threads | refuses to wait until they are resumed |
 | `GETTHREADCONTEXT` attaches to any thread of the system, not only those of the open process | checks the thread first |
 | only the current thread's breakpoint is removed when several are stopped, and what remains would kill the program | repeats until nothing fires |
 | `CHANGEMEMORYPROTECTION` answers 0 both on success and when the extension is missing | checks the region afterwards |
 | through ptrace, `WRITEPROCESSMEMORY` counts bytes it did not write: 8 out of 16 at an unmapped address | `verify=True` |
+| modules linked at a fixed address, and files it cannot open, get a wrong size | measures them from their headers in memory |
 | unknown commands are ignored, and the bytes that follow are taken for commands | only sends `AOBSCAN` to version 6 and later |
 
 ## Limits

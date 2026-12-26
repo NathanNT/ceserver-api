@@ -321,6 +321,44 @@ def _little_endian_array(code: str, data: bytes) -> array:
     return values
 
 
+def value_range(kind: ValueType, operator: str, value, value2=None):
+    """Turn a comparison into an inclusive range, or None if nothing can match."""
+    if value is None or (operator == "between" and value2 is None):
+        raise ValueError(f"The {operator!r} operator needs a value" +
+                         (" and an upper limit" if operator == "between" else ""))
+    for number in (value, value2):
+        if number is not None and (isinstance(number, bool) or not isinstance(number, (int, float))
+                                   or number != number):
+            raise ValueError(f"Not a number: {number!r}")
+    if kind.is_float:
+        lowest, highest = -math.inf, math.inf
+        if operator in ("eq", "ne") and kind.code == "f" and math.isfinite(value):
+            # 3.14 is not a float32: compare with the float32 a program would store
+            try:
+                value = kind.unpack(kind.pack(value))
+            except OverflowError:
+                raise ValueError(f"{value} does not fit in a float") from None
+    else:
+        bits = 8 * kind.size
+        signed = kind.code.islower()
+        lowest = -(1 << bits - 1) if signed else 0
+        highest = (1 << bits - signed) - 1
+        for number in (value, value2):
+            if number is not None and not isinstance(number, int):
+                raise ValueError(f"{kind.name} needs whole numbers, not {number!r}")
+        if operator in ("eq", "ne") and not lowest <= value <= highest:
+            raise ValueError(f"{value} does not fit in {kind.name}")
+    if operator in ("eq", "ne"):
+        return value, value
+    if operator == "between":
+        if value > value2:
+            raise ValueError("The lower limit is above the upper limit")
+        return value, value2
+    if operator == "gt":
+        return (math.nextafter(value, math.inf) if kind.is_float else value + 1), highest
+    return lowest, (math.nextafter(value, -math.inf) if kind.is_float else value - 1)
+
+
 class ValueScan:
     """Search for a typed value, then narrow the matches down.
 
@@ -374,43 +412,6 @@ class ValueScan:
         stop = None if limit is None else offset + limit
         return list(zip(self._addresses[offset:stop], self._values[offset:stop]))
 
-    def _bounds(self, operator: str, value, value2):
-        """Turn a comparison into an inclusive range, or None if nothing can match."""
-        if value is None or (operator == "between" and value2 is None):
-            raise ValueError(f"The {operator!r} operator needs a value" +
-                             (" and an upper limit" if operator == "between" else ""))
-        for number in (value, value2):
-            if number is not None and (isinstance(number, bool) or not isinstance(number, (int, float))
-                                       or number != number):
-                raise ValueError(f"Not a number: {number!r}")
-        if self.type.is_float:
-            lowest, highest = -math.inf, math.inf
-            if operator in ("eq", "ne") and self.type.code == "f" and math.isfinite(value):
-                # 3.14 is not a float32: compare with the float32 a program would store
-                try:
-                    value = self.type.unpack(self.type.pack(value))
-                except OverflowError:
-                    raise ValueError(f"{value} does not fit in a float") from None
-        else:
-            bits = 8 * self.type.size
-            signed = self.type.code.islower()
-            lowest = -(1 << bits - 1) if signed else 0
-            highest = (1 << bits - signed) - 1
-            for number in (value, value2):
-                if number is not None and not isinstance(number, int):
-                    raise ValueError(f"{self.type.name} needs whole numbers, not {number!r}")
-            if operator in ("eq", "ne") and not lowest <= value <= highest:
-                raise ValueError(f"{value} does not fit in {self.type.name}")
-        if operator in ("eq", "ne"):
-            return value, value
-        if operator == "between":
-            if value > value2:
-                raise ValueError("The lower limit is above the upper limit")
-            return value, value2
-        if operator == "gt":
-            return (math.nextafter(value, math.inf) if self.type.is_float else value + 1), highest
-        return lowest, (math.nextafter(value, -math.inf) if self.type.is_float else value - 1)
-
     def first(self, operator: str, value, value2=None) -> int:
         """Search the memory; returns the number of matches.
 
@@ -418,7 +419,7 @@ class ValueScan:
         """
         if operator not in FIRST_OPERATORS:
             raise ValueError(f"First scan operator must be one of {', '.join(FIRST_OPERATORS)}")
-        low, high = self._bounds(operator, value, value2)
+        low, high = value_range(self.type, operator, value, value2)
         size = self.type.size
         self.stats = stats = ScanStats()
         regions = select_regions(self.client, **self._filters)
@@ -472,7 +473,7 @@ class ValueScan:
         if operator not in NEXT_OPERATORS:
             raise ValueError(f"Next scan operator must be one of {', '.join(NEXT_OPERATORS)}")
         if operator in FIRST_OPERATORS or operator == "ne":
-            low, high = self._bounds(operator, value, value2)
+            low, high = value_range(self.type, operator, value, value2)
             if operator == "ne":
                 def keep(old, new): return new != low
             else:

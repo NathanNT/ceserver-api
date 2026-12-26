@@ -35,12 +35,13 @@ Une requête est un octet de commande, puis une structure sans remplissage, en p
 | les options sont introuvables par leur nom tant qu'elles n'ont pas été listées une fois | les liste d'abord |
 | `CMD_STOPDEBUG` existe mais ne fait rien ; fermer poliment la connexion d'un débogueur laisse la cible tracée pour de bon | coupe la connexion |
 | le détachement ne finit jamais si un thread est déjà arrêté | relance tout d'abord |
-| il ne finit jamais non plus si un thread s'est terminé pendant la session (constaté sur un vrai serveur) | ne peut qu'avertir : relancez `ceserver` |
+| il ne finit jamais non plus si un thread s'est terminé pendant la session (constaté sur un vrai serveur) | ne peut qu'avertir : relancez `ceserver`, ou utilisez la [version corrigée](../../patches/README.md) |
 | l'attente d'un événement fait oublier au serveur les threads suspendus | refuse d'attendre tant qu'ils ne sont pas relancés |
 | `GETTHREADCONTEXT` s'attache à n'importe quel thread du système, pas seulement à ceux du processus ouvert | vérifie d'abord le thread |
 | seul le point d'arrêt du thread courant est retiré quand plusieurs sont arrêtés, et ce qui reste tuerait le programme | recommence jusqu'à ce que plus rien ne se déclenche |
 | `CHANGEMEMORYPROTECTION` répond 0 en cas de succès comme en l'absence de l'extension | vérifie ensuite la région |
 | par ptrace, `WRITEPROCESSMEMORY` compte des octets qu'il n'a pas écrits : 8 sur 16 à une adresse sans mémoire | `verify=True` |
+| les modules liés à une adresse fixe, et les fichiers qu'il ne peut pas ouvrir, reçoivent une taille fausse | les mesure d'après leurs en-têtes en mémoire |
 | les commandes inconnues sont ignorées, et les octets qui suivent pris pour des commandes | n'envoie `AOBSCAN` qu'à partir de la version 6 |
 
 ## Limites

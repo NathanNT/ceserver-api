@@ -94,6 +94,7 @@ class FakeServer:
         self.continued: list[tuple[int, int]] = []
         self.suspended: dict[int, int] = {}
         self.contexts_asked: list[int] = []
+        self.files: dict[str, bytes] = {}
         self.debugger_closed_politely = False
         self.debugger_detached = threading.Event()
         self._lock = threading.Lock()
@@ -106,8 +107,12 @@ class FakeServer:
         return self
 
     def __exit__(self, *_):
-        self._listener.close()
-        for sock in self._sockets:
+        # On Linux, closing alone does not wake a thread that is waiting on a socket
+        for sock in (self._listener, *self._sockets):
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # already closed, or never connected
             sock.close()
 
     def _accept(self):
@@ -349,6 +354,10 @@ class _Connection:
         name, value = self.string16(), self.string16()
         if self.server.options_listed and name in self.server.options:
             self.server.options[name][2] = value
+
+    def cmd_52(self):  # GETFILE
+        content = self.server.files.get(self.string16())
+        self.send(struct.pack("<I", 0xFFFF_FFFF if content is None else len(content)) + (content or b""))
 
     # Debugger
     def cmd_11(self):  # STARTDEBUG

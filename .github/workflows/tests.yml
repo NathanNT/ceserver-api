@@ -45,7 +45,10 @@ jobs:
       - run: python -m pip install ".[mcp,test]"
       - run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
       - name: Build ceserver
-        run: bash tests/real/build_ceserver.sh "$RUNNER_TEMP/ceserver" "$CHEAT_ENGINE_COMMIT"
+        run: |
+          bash tests/real/build_ceserver.sh "$RUNNER_TEMP/ceserver" "$CHEAT_ENGINE_COMMIT"
+          bash tests/real/build_ceserver.sh "$RUNNER_TEMP/patched" "$CHEAT_ENGINE_COMMIT" patches/ceserver-detach.patch
       - run: python -m pytest tests/real
         env:
           CESERVER_DIR: ${{ runner.temp }}/ceserver/bin
+          CESERVER_PATCHED_DIR: ${{ runner.temp }}/patched/bin

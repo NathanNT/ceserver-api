@@ -233,3 +233,26 @@ def test_thread_context(client, server):
     with pytest.raises(OperationFailedError):
         client.get_thread_context(5)
     assert server.contexts_asked == [1234]
+
+
+@pytest.mark.parametrize("wide", [True, False])
+def test_module_sizes_come_from_memory(wide):
+    """As with a program linked by LLD at a fixed address, for which ceserver says 0."""
+    header = bytearray(PAGE)
+    layout = "<IIQQQQQQ" if wide else "<IIIIIIII"
+    segments = [(0x100_0000, 0x206C), (0x100_3070, 0x4D5F), (0x100_8DD0, 0x8D38)]
+    header[:6] = b"\x7fELF" + bytes([2 if wide else 1, 1])
+    struct.pack_into("<Q" if wide else "<I", header, 32 if wide else 28, 64)
+    struct.pack_into("<HH", header, 54 if wide else 42, struct.calcsize(layout), 4)
+    for i, (address, size) in enumerate(segments):
+        fields = (1, 5, 0, address, address, size, size, 4096) if wide else (1, 0, address, address, size, size, 5, 4096)
+        struct.pack_into(layout, header, 64 + i * struct.calcsize(layout), *fields)
+    process = FakeProcess(regions=[FakeRegion(BASE, header), FakeRegion(BASE + 8 * PAGE, bytes(PAGE))], modules=[
+        (BASE, 0, 0, 0, b"/opt/game"), (BASE + 8 * PAGE, 0, 500, 0, b"/opt/plain")])
+    with FakeServer([process]) as server, CEServerClient(port=server.port) as client:
+        client.open_process(1234)
+        assert [m.size for m in client.enumerate_modules()] == [0x11B08, 500]
+        for damage in (b"\xff\xff", b"\0\0"):  # hostile counts are ignored
+            header[56 if wide else 44:58 if wide else 46] = damage
+            process.regions[0].data[:] = header
+            assert client.enumerate_modules()[0].size == 0

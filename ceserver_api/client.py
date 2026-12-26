@@ -68,7 +68,7 @@ def split_process_name(raw: str) -> tuple[str, str]:
         path, argv0 = raw.split(marker, 1)
     else:
         path, _, argv0 = raw.partition(" ")
-        if raw.startswith("/"):
+        if raw.startswith("/") and len(raw) <= 4096:  # each cut costs a comparison; ceserver sends 510 at most
             cut = raw.find(" ")
             while cut != -1:
                 left, right = raw[:cut], raw[cut + 1:]
@@ -77,6 +77,26 @@ def split_process_name(raw: str) -> tuple[str, str]:
                     break
                 cut = raw.find(" ", cut + 1)
     return path, _program_name(argv0) or _program_name(path) or raw.strip()
+
+
+def _elf_extent(header: bytes) -> int:
+    """Bytes of memory an ELF file takes once loaded, from its first bytes. 0 if they do not tell."""
+    if len(header) < 64 or header[:4] != b"\x7fELF" or header[5] != 1:
+        return 0
+    if header[4] == 2:
+        table, (entry, count) = struct.unpack_from("<Q", header, 32)[0], struct.unpack_from("<HH", header, 54)
+        layout, address, size = "<IIQQQQQQ", 3, 6
+    else:
+        table, (entry, count) = struct.unpack_from("<I", header, 28)[0], struct.unpack_from("<HH", header, 42)
+        layout, address, size = "<IIIIIIII", 2, 5
+    if entry < struct.calcsize(layout) or table + entry * count > len(header):
+        return 0
+    segments = [struct.unpack_from(layout, header, table + entry * i) for i in range(count)]
+    loaded = [(s[address], s[address] + s[size]) for s in segments if s[0] == 1 and s[size]]
+    if not loaded:
+        return 0
+    extent = max(end for _, end in loaded) - min(start - start % 4096 for start, _ in loaded)
+    return extent if extent < 2 ** 40 else 0
 
 
 def _program_name(text: str) -> str:
@@ -311,7 +331,18 @@ class CEServerClient:
                     modules.append(ModuleInfo(
                         entry.modulebase, entry.modulepart, entry.modulesize,
                         entry.modulefileoffset, path.split('/')[-1], path))
+        if self.handle:
+            self._measure_modules(modules)
         return modules
+
+    def _measure_modules(self, modules: list[ModuleInfo]):
+        """Correct sizes from the ELF headers in memory.
+
+        ceserver reads them from the file, and is wrong for programs with a fixed
+        address, or when it cannot open the file.
+        """
+        for module, header in zip(modules, self.read_many([(m.base, 1024) for m in modules])):
+            module.size = max(module.size, _elf_extent(header or b""))
 
     def enumerate_threads(self, pid: int | None = None) -> list[int]:
         """Thread ids of the given process, or of the selected one."""
@@ -393,6 +424,29 @@ class CEServerClient:
     def pointer_size(self) -> int:
         """4 or 8, from the architecture of the open process."""
         return self.get_architecture().pointer_size
+
+    def read_module_file(self, module: str, max_size: int = 256 * 1024 * 1024) -> bytes:
+        """Download the file of a loaded module (CMD_GETFILE), to read its symbols for instance.
+
+        *module* is the exact name or path of an entry of :meth:`enumerate_modules`:
+        ceserver would send any file it can read, this method does not.
+        """
+        paths = [m.path for m in self.enumerate_modules() if module in (m.name, m.path)]
+        if not paths:
+            raise OperationFailedError(f"No module is named exactly {module!r}")
+        # The size only comes with the content: a connection of its own can be dropped
+        with CEServerClient(self.host, self.port, self.timeout, self.connect_timeout) as connection:
+            with connection._transaction():
+                connection._send_command(CE_CMD.CMD_GETFILE, self._pack_string16(paths[0]))
+                size = connection._recv_uint32()
+                too_large = size != 0xFFFF_FFFF and size > max_size
+                content = b"" if size == 0xFFFF_FFFF or too_large else connection._recv_exact(size)
+            if too_large:
+                connection._abort()
+                raise OperationFailedError(f"{paths[0]} is too large: {size} bytes")
+        if size == 0xFFFF_FFFF:
+            raise OperationFailedError(f"ceserver cannot read {paths[0]}")
+        return content
 
     # Region Section
     def enumerate_regions(self, flags: RegionFlags | int = RegionFlags.NONE,

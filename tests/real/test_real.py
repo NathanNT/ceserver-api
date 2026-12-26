@@ -20,7 +20,8 @@ from ceserver_api import (
 )
 
 CESERVER_DIR = os.environ.get("CESERVER_DIR")
-PORT = int(os.environ.get("CESERVER_TEST_PORT", "52790"))
+# Below the range systems give to outgoing connections, which could take the port first
+PORT = int(os.environ.get("CESERVER_TEST_PORT", "27900"))
 pytestmark = pytest.mark.skipif(not CESERVER_DIR, reason="CESERVER_DIR is not set")
 
 
@@ -30,7 +31,8 @@ def start(port, *extra):
     if sys.platform == "win32":
         distribution = os.environ.get("CESERVER_WSL", "Ubuntu-24.04")
         drive, rest = script.split(":", 1)
-        command = ["wsl", "-d", distribution, "--", "bash", f"/mnt/{drive.lower()}{rest}"]
+        user = os.environ.get("CESERVER_WSL_USER", "nobody")  # never root
+        command = ["wsl", "-d", distribution, "-u", user, "--exec", "bash", f"/mnt/{drive.lower()}{rest}"]
     process = subprocess.Popen([*command, CESERVER_DIR, str(port), *extra],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     line = process.stdout.readline()

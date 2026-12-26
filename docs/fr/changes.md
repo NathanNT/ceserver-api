@@ -1,8 +1,18 @@
-# Changements depuis la 0.1.2
+# Changements
 
 [English](../en/changes.md)
 
-## Corrigé
+## 0.3, en développement
+
+Ajouté : recherches sur disque à partir d'une valeur inconnue, instantanés, groupes de valeurs, recherche de pointeurs, expressions d'adresses, signatures, symboles ELF, structures, désassemblage, suivi des accès, projets, tables `.CT`, commande `ceserver`, kit de test Android, et un correctif pour `ceserver`.
+
+- La taille des modules est mesurée en mémoire quand un processus est ouvert, et peut différer de celle de `ceserver`.
+- Le serveur MCP renvoie les listes en `columns` et `rows`. `--max-matches` n'existe plus : les recherches sont gardées sur disque sans limite. Un nombre seul comme `400000` est refusé comme adresse dans un texte : écrivez `0x`.
+- L'extra `mcp` installe désormais aussi les outils d'analyse.
+
+## 0.2, depuis la 0.1.2
+
+### Corrigé
 
 - Les réponses découpées par le réseau étaient tronquées, et les suivantes décalées.
 - Les lectures compressées renvoyaient l'en-tête de compression au lieu des données.
@@ -14,11 +24,11 @@
 - La disposition de `CeVirtualQueryExFullOutput` était fausse.
 - Importer le paquet et créer un client modifiait la journalisation de l'application.
 
-## Ajouté
+### Ajouté
 
 Régions, threads, architecture, `aob_scan`, `value_scan`, `read_many`, `resolve_pointer`, allocation, protection, débogage, registres, une hiérarchie d'exceptions, l'usage depuis plusieurs threads, et le serveur MCP.
 
-## Ce qui peut casser du code existant
+### Ce qui peut casser du code existant
 
 - Python 3.10 est requis. La 0.1.2 annonçait 3.8, mais échouait déjà à l'import avant 3.10.
 - `open_process()` lève `OpenProcessError` quand le serveur refuse. Avant, toutes les lectures renvoyaient ensuite `None`. Lire sans processus ouvert la lève aussi.

@@ -1,8 +1,18 @@
-# Changes since 0.1.2
+# Changes
 
 [Français](../fr/changes.md)
 
-## Fixed
+## 0.3, in development
+
+Added: searches on disk from an unknown value, snapshots, groups of values, pointer scans, address expressions, signatures, ELF symbols, structures, disassembly, access tracing, projects, `.CT` tables, the `ceserver` command, an Android test kit, and a patch for `ceserver`.
+
+- Module sizes are measured in memory when a process is open, and may differ from those of `ceserver`.
+- The MCP server returns lists as `columns` and `rows`. `--max-matches` is gone: searches are kept on disk without a limit. A plain number such as `400000` is refused as an address in text: write `0x`.
+- The `mcp` extra now installs the analysis tools as well.
+
+## 0.2, since 0.1.2
+
+### Fixed
 
 - Replies split by the network were truncated, and the following ones shifted.
 - Compressed reads returned the compressed header instead of the data.
@@ -14,11 +24,11 @@
 - The layout of `CeVirtualQueryExFullOutput` was wrong.
 - Importing the package and creating a client changed the application's logging.
 
-## Added
+### Added
 
 Regions, threads, architecture, `aob_scan`, `value_scan`, `read_many`, `resolve_pointer`, allocation, protection, debugging, registers, an exception hierarchy, use from several threads, and the MCP server.
 
-## What can break existing code
+### What can break existing code
 
 - Python 3.10 is required. Version 0.1.2 announced 3.8, but already failed to import before 3.10.
 - `open_process()` raises `OpenProcessError` when the server refuses. Before, every read then returned `None`. Reading without an open process raises it too.

@@ -1,4 +1,5 @@
 import _thread
+import signal
 import struct
 import threading
 
@@ -67,7 +68,15 @@ def test_cleanup_after_an_error(client, server):
     assert not any(server.suspended.values())
 
 
-def test_ctrl_c_does_not_skip_the_cleanup(client, server):
+@pytest.fixture
+def ctrl_c():
+    """Python's usual reaction to Ctrl-C, which a shell turns off for what it runs in the background."""
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, previous)
+
+
+def test_ctrl_c_does_not_skip_the_cleanup(client, server, ctrl_c):
     with pytest.raises(KeyboardInterrupt):
         with client.debug() as session:
             session.set_breakpoint(BASE)

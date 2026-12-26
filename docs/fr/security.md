@@ -43,8 +43,11 @@ Quand `kernel.yama.ptrace_scope` vaut 1, la valeur par défaut d'Ubuntu, un util
 
 - Sans option, il ne peut rien modifier. Donnez-lui `--allow-process` même pour lire : la mémoire contient des mots de passe, des clés et des messages privés, et ce que l'assistant lit est envoyé à son fournisseur.
 - Chaque type de modification a sa propre option. Écrire dans un processus revient à le contrôler : n'activez que le nécessaire, pour des programmes qui peuvent planter sans conséquence.
+- Le dossier `--workspace` et le fichier `--audit-log` contiennent des morceaux de la mémoire du programme. Sous Linux et macOS, les commandes créent leurs fichiers de sorte que vous seul puissiez les lire ; les droits d'un fichier ou d'un dossier déjà existant ne sont pas changés. Sous Windows, les nouveaux fichiers suivent les droits de leur dossier : choisissez-en un que d'autres ne peuvent pas lire.
 - Il ne se connecte qu'aux hôtes donnés au lancement, et avertit pour ceux qui ne sont pas locaux.
 - Les noms et textes trouvés en mémoire sont des données écrites par d'autres. Ils peuvent essayer de donner des ordres à l'assistant. Les résultats qui en contiennent portent un avertissement, et les caractères de contrôle ou invisibles y sont échappés. Cela réduit le risque sans le supprimer : gardez les confirmations de votre client pour les outils qui modifient quelque chose.
+
+La [commande `ceserver`](cli.md) suit les mêmes règles.
 
 ## Usage prévu
 

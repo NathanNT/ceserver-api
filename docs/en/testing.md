@@ -20,12 +20,14 @@ bash tests/real/build_ceserver.sh ~/ceserver-test
 CESERVER_DIR=~/ceserver-test/bin pytest tests/real
 ```
 
-The first line downloads the sources at a fixed commit and builds them in a new folder. On Windows, run it inside WSL, then start `pytest` in PowerShell with a Linux path:
+The first line downloads the sources at a fixed commit and builds them in a new folder. On Windows, run it inside WSL, in a folder every user can read, such as `/var/tmp/ceserver-test`, then start `pytest` in PowerShell with a Linux path:
 
 ```powershell
-$env:CESERVER_DIR = "/home/me/ceserver-test/bin"; pytest tests/real
+$env:CESERVER_DIR = "/var/tmp/ceserver-test/bin"; pytest tests/real
 ```
 
-`CESERVER_WSL` names the distribution (default `Ubuntu-24.04`), `CESERVER_TEST_PORT` the first of three ports (default 52790).
+`CESERVER_WSL` names the distribution (default `Ubuntu-24.04`), `CESERVER_WSL_USER` the user (default `nobody`), `CESERVER_TEST_PORT` the first of the ports used (default 27900).
 
-The tests start `ceserver` as an ordinary user, bound to 127.0.0.1, next to a test program that holds known values. They only attach to that program, and stop both at the end. No system setting is changed. If WSL runs as root, the rights are dropped first, to user id 4242.
+`CESERVER_PATCHED_DIR` names a build with [the detaching patch](../../patches/README.md), to run its tests too. With `pip install ziglang`, the [Android kit](../../android-kit/README.md) is tried as well, this computer standing in for the phone.
+
+The tests start `ceserver` as an ordinary user, bound to 127.0.0.1, next to small test programs that hold known values. They only attach to those programs, and stop everything at the end. No system setting is changed. They refuse to run as root.

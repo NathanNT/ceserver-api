@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-Un client Python pour `ceserver`, le serveur réseau qui permet à Cheat Engine de travailler sur des processus Linux et Android, et un serveur MCP qui donne le même accès à un assistant IA, en lecture seule par défaut.
+Un client Python et une ligne de commande pour `ceserver`, le serveur réseau qui permet à Cheat Engine de travailler sur des processus Linux et Android, et un serveur MCP qui donne le même accès à un assistant IA, en lecture seule par défaut.
 
 Il est destiné à l'analyse de vos propres applications et de jeux hors ligne. Il ne contient rien pour se cacher d'un logiciel anti-triche ni pour le contourner.
 
@@ -10,6 +10,9 @@ Il est destiné à l'analyse de vos propres applications et de jeux hors ligne. 
 - Lectures et écritures typées, chaînes, chaînes de pointeurs, compression facultative
 - Recherche de motifs d'octets avec jokers, recherche de valeurs avec affinage
 - Allocation, protection des pages, points d'arrêt matériels, registres
+- Recherches à partir d'une valeur inconnue, recherche de pointeurs, signatures qui survivent à une mise à jour, structures, symboles, désassemblage
+- Projets, import et export de tables `.CT` de Cheat Engine
+- Une [commande](docs/fr/cli.md) pour le terminal, avec sortie JSON pour les scripts
 - Testé avec un vrai `ceserver` compilé depuis les sources amont sous Linux x86-64 ; Android et ARM ne sont pas testés
 
 ## Installation
@@ -18,7 +21,8 @@ Python 3.10 ou plus récent, 3.11 pour le serveur MCP. Installez depuis ce dép�
 
 ```bash
 pip install "ceserver-api @ git+https://github.com/NathanNT/ceserver-api"
-pip install "ceserver-api[mcp] @ git+https://github.com/NathanNT/ceserver-api"   # avec le serveur MCP
+pip install "ceserver-api[tools] @ git+https://github.com/NathanNT/ceserver-api"   # avec les outils d'analyse et la commande
+pip install "ceserver-api[mcp] @ git+https://github.com/NathanNT/ceserver-api"     # avec le serveur MCP en plus
 ```
 
 > Le paquet `ceserver-api` de PyPI est maintenu séparément, dans [juzt3/ceserver-api](https://github.com/juzt3/ceserver-api). `pip install ceserver-api` n'installe pas la version décrite ici.
@@ -51,23 +55,38 @@ with CEServerClient("127.0.0.1", 52736) as client:
 
 Des programmes complets se trouvent dans [`examples`](examples).
 
+## Ligne de commande
+
+```bash
+ceserver scan int32 eq 100 -p mon_jeu --workspace mon-jeu
+ceserver refine scan-1 decreased -p mon_jeu --workspace mon-jeu
+ceserver entries -p mon_jeu --workspace mon-jeu --json
+```
+
+Elle ne peut modifier un programme que si vous le demandez dans la commande. Voir [Ligne de commande](docs/fr/cli.md).
+
 ## Serveur MCP
 
 ```bash
-claude mcp add ceserver -- ceserver-mcp
-codex mcp add ceserver -- ceserver-mcp
+claude mcp add ceserver -- ceserver-mcp --allow-process mon_jeu
+codex mcp add ceserver -- ceserver-mcp --allow-process mon_jeu
 ```
 
-Les outils qui écrivent, allouent, changent des protections ou déboguent n'existent que si vous les demandez au lancement du serveur, et seulement pour les processus que vous nommez. Voir [Serveur MCP](docs/fr/mcp.md).
+L'assistant ne peut alors lire que ce processus. Sans `--allow-process`, il pourrait lire tous ceux auxquels `ceserver` a accès. Les outils qui écrivent, allouent, changent des protections ou déboguent n'existent que si vous les demandez au lancement du serveur, et seulement pour les processus que vous nommez. Voir [Serveur MCP](docs/fr/mcp.md).
 
 ## Documentation
 
 - [API](docs/fr/api.md)
+- [Outils d'analyse](docs/fr/tools.md)
+- [Ligne de commande](docs/fr/cli.md)
 - [Serveur MCP](docs/fr/mcp.md)
 - [Sécurité](docs/fr/security.md)
 - [Notes sur le protocole et limites](docs/fr/protocol.md)
 - [Tests, et compilation de ceserver](docs/fr/testing.md)
-- [Changements depuis la 0.1.2](docs/fr/changes.md)
+- [Kit de test pour téléphones Android](android-kit/README.fr.md)
+- [Vitesses mesurées](benchmarks/README.md) (en anglais)
+- [Correctif pour ceserver](patches/README.md) (en anglais)
+- [Changements](docs/fr/changes.md)
 
 ## Crédits
 

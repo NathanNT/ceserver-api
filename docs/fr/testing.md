@@ -20,12 +20,14 @@ bash tests/real/build_ceserver.sh ~/ceserver-test
 CESERVER_DIR=~/ceserver-test/bin pytest tests/real
 ```
 
-La première ligne télécharge les sources à un commit fixe et les compile dans un nouveau dossier. Sous Windows, lancez-la dans WSL, puis `pytest` dans PowerShell avec un chemin Linux :
+La première ligne télécharge les sources à un commit fixe et les compile dans un nouveau dossier. Sous Windows, lancez-la dans WSL, dans un dossier lisible par tous comme `/var/tmp/ceserver-test`, puis `pytest` dans PowerShell avec un chemin Linux :
 
 ```powershell
-$env:CESERVER_DIR = "/home/moi/ceserver-test/bin"; pytest tests/real
+$env:CESERVER_DIR = "/var/tmp/ceserver-test/bin"; pytest tests/real
 ```
 
-`CESERVER_WSL` désigne la distribution (`Ubuntu-24.04` par défaut), `CESERVER_TEST_PORT` le premier de trois ports (52790 par défaut).
+`CESERVER_WSL` désigne la distribution (`Ubuntu-24.04` par défaut), `CESERVER_WSL_USER` l'utilisateur (`nobody` par défaut), `CESERVER_TEST_PORT` le premier des ports utilisés (27900 par défaut).
 
-Les tests lancent `ceserver` en utilisateur ordinaire, limité à 127.0.0.1, à côté d'un programme de test qui contient des valeurs connues. Ils ne s'attachent qu'à ce programme, et arrêtent les deux à la fin. Aucun réglage du système n'est modifié. Si WSL tourne en root, les droits sont d'abord abandonnés, au profit de l'identifiant 4242.
+`CESERVER_PATCHED_DIR` désigne une version compilée avec [le correctif du détachement](../../patches/README.md), pour lancer aussi ses tests. Avec `pip install ziglang`, le [kit Android](../../android-kit/README.fr.md) est essayé également, cet ordinateur tenant lieu de téléphone.
+
+Les tests lancent `ceserver` en utilisateur ordinaire, limité à 127.0.0.1, à côté de petits programmes de test qui contiennent des valeurs connues. Ils ne s'attachent qu'à ces programmes, et arrêtent tout à la fin. Aucun réglage du système n'est modifié. Ils refusent de tourner en root.

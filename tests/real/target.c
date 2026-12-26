@@ -7,6 +7,7 @@
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
@@ -43,7 +44,7 @@ static void *worker(void *arg) {
 static volatile int leave;
 static void *temporary(void *arg) { while (!leave) usleep(1000); return arg; }
 
-int main(void) {
+int main(int argc, char **argv) {
   char line[64];
   prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
   /* 8 MiB of its own, a hole after it, and a pattern placed across a page limit */
@@ -57,6 +58,20 @@ int main(void) {
   pattern[2] = 0x55;
   memcpy(area + big - 8, pattern, 8);
 
+  /* Optional: that many MiB of counters, floats, zeros and pointers in equal parts */
+  size_t bulk_size = argc > 1 ? (size_t)atoi(argv[1]) << 20 : 0;
+  uint32_t *bulk = 0;
+  if (bulk_size) {
+    bulk = mmap(0, bulk_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    for (size_t i = 0; i < bulk_size / 4; i++) {
+      size_t part = i >> 18 & 3;
+      if (part == 0) bulk[i] = (uint32_t)(i * 2654435761u) >> 12;
+      if (part == 1) ((float *)bulk)[i] = (float)(i % 100000) / 8;
+      if (part == 2) bulk[i] = 0;
+      if (part == 3 && !(i & 1)) *(uint64_t *)&bulk[i] = (uint64_t)&bulk[i * 7 % (bulk_size / 4)];
+    }
+  }
+
   pthread_t t, extra;
   pthread_create(&t, 0, worker, (void *)0);
   pthread_create(&t, 0, worker, (void *)1);
@@ -64,11 +79,12 @@ int main(void) {
 
   printf("{\"pid\": %d, \"known\": %lu, \"root\": %lu, \"third_value\": %lu, \"score\": %lu, "
          "\"ticks\": %lu, \"watched\": %lu, \"touch\": %lu, \"area\": %lu, \"area_size\": %lu, "
-         "\"workers\": [%d, %d], \"utf8\": %lu, \"utf16\": %lu}\n",
+         "\"workers\": [%d, %d], \"utf8\": %lu, \"utf16\": %lu, \"bulk\": %lu, \"bulk_size\": %lu}\n",
          getpid(), (unsigned long)&known, (unsigned long)&root, (unsigned long)&third.value,
          (unsigned long)&score, (unsigned long)&ticks, (unsigned long)&watched, (unsigned long)&touch,
          (unsigned long)area, (unsigned long)big, workers_tid[0], workers_tid[1],
-         (unsigned long)known.utf8, (unsigned long)known.utf16);
+         (unsigned long)known.utf8, (unsigned long)known.utf16,
+         (unsigned long)bulk, (unsigned long)bulk_size);
   fflush(stdout);
   /* Input lines: "+" and "-" change the score, "t" starts a thread, "x" ends it */
   while (fgets(line, sizeof line, stdin)) {

@@ -109,7 +109,7 @@ scan.refresh()                     # current values, without filtering
 
 Options: `alignment` (default, the size of the type), `start`, `end`, `writable`, `executable`, `max_results` (default 1,000,000), `time_limit`, `compress`. `len(scan)` is the number of matches. If `scan.truncated` is true, later matches are missing.
 
-There is no "unknown initial value" search: only matching addresses are stored.
+Only matching addresses are kept, in memory. To start from an unknown value, or for large programs, use `Search` in the [analysis tools](tools.md).
 
 ## Allocation and protection
 

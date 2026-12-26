@@ -43,8 +43,11 @@ With `kernel.yama.ptrace_scope` at 1, the default on Ubuntu, an ordinary user ca
 
 - Without options it cannot change anything. Give it `--allow-process` even for reading: memory holds passwords, keys and private messages, and what the assistant reads is sent to its provider.
 - Each kind of change has its own option. Writing to a process amounts to controlling it: enable only what you need, for programs you can afford to crash.
+- The `--workspace` folder and the `--audit-log` file hold contents of the program's memory. On Linux and macOS, the commands create their files so that only you can read them; the rights of a file or folder that already exists are left as they are. On Windows, new files follow the rights of their folder: choose one that others cannot read.
 - It only connects to the hosts given at start-up, and warns about those that are not local.
 - Names and text found in memory are data written by others. They may try to give orders to the assistant. Results that contain some carry a warning, and control or invisible characters are escaped. This lowers the risk without removing it: keep your client's confirmations on for tools that change something.
+
+The [`ceserver` command](cli.md) follows the same rules.
 
 ## Intended use
 

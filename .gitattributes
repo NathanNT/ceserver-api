@@ -1,2 +1,4 @@
 # Run by bash, also from a Windows checkout
 *.sh text eol=lf
+# Patches must keep their exact bytes
+*.patch -text

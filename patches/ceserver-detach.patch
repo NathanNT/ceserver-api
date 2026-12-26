@@ -1,0 +1,38 @@
+diff --git a/Cheat Engine/ceserver/api.c b/Cheat Engine/ceserver/api.c
+index 29d9430..daa1d82 100755
+--- a/Cheat Engine/ceserver/api.c	
++++ b/Cheat Engine/ceserver/api.c	
+@@ -2595,7 +2595,14 @@ int StopDebug(HANDLE hProcess)
+       for (i=0; i<p->threadlistpos;i++)
+       {
+         int tid;
+-        int status;
++        int status=0;
++
++        if (GetStopSignalFromThread(p->threadlist[i].tid)!=-1)
++        {
++          //already stopped by an event that was not continued: it will not report another stop
++          safe_ptrace(PTRACE_DETACH, p->threadlist[i].tid,0,0);
++          continue;
++        }
+ 
+         //stop the thread (else you can't detach)
+         while (1)
+@@ -2603,7 +2610,16 @@ int StopDebug(HANDLE hProcess)
+           syscall(__NR_tkill, p->threadlist[i].tid, SIGSTOP);
+           debug_log("Waiting for thread %d\n", p->threadlist[i].tid);
+ 
+-          tid=waitpid(p->threadlist[i].tid, &status,0);
++          tid=waitpid(p->threadlist[i].tid, &status, __WALL);
++          if (tid==-1)
++          {
++            if (errno==EINTR)
++              continue;
++
++            tid=0; //no such thread anymore. status was not filled in
++            break;
++          }
++
+           if (WIFSTOPPED(status))
+           {
+             if (WSTOPSIG(status)==SIGSTOP)

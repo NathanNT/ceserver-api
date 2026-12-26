@@ -109,7 +109,7 @@ recherche.refresh()                     # valeurs actuelles, sans filtrer
 
 Options : `alignment` (par défaut, la taille du type), `start`, `end`, `writable`, `executable`, `max_results` (1 000 000 par défaut), `time_limit`, `compress`. `len(recherche)` donne le nombre d'occurrences. Si `recherche.truncated` est vrai, il en manque à la fin.
 
-Il n'y a pas de recherche à « valeur initiale inconnue » : seules les adresses qui correspondent sont gardées.
+Seules les adresses qui correspondent sont gardées, en mémoire. Pour partir d'une valeur inconnue, ou pour de gros programmes, utilisez `Search` dans les [outils d'analyse](tools.md).
 
 ## Allocation et protection
 
