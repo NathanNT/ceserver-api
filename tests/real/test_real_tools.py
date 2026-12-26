@@ -126,7 +126,7 @@ def test_what_writes_an_address(quest):
     assert trace.hits == 5 and len(trace.accesses) == 1 and not trace.ended_threads
     access = trace.accesses[0]
     assert symbols.describe(access.address).startswith("ce_target!walk+")
-    assert access.instruction.text.startswith("movss dword ptr [r") and access.instruction.end > access.address
+    assert access.instruction.text.startswith(("movss dword ptr [r", "vmovss dword ptr [r")) and access.instruction.end > access.address
     runs = trace_accesses(client, target.walk, BreakpointType.EXECUTE, max_hits=3)
     assert runs.accesses[0].address == target.walk and runs.hits == 3
     assert ask(target.process, b"h 10") == (170, 325)
